@@ -435,3 +435,37 @@ func flip(s string) string {
 	}
 	return "A" + s[1:]
 }
+
+func TestCallbackRefusesAccountNotAllowed(t *testing.T) {
+	op := newOP(t)
+	a := newOIDCAuth(t, op)
+	a.allowed = func(account string) bool { return account == "jane" }
+	c, p, _ := startLogin(t, a)
+	op.setToken(signRS256(t, op.key("k1"), "k1", op.claimsFor(p.Nonce)))
+
+	w := callback(a, url.Values{"code": {"the-code"}, "state": {p.State}}, c)
+
+	if w.Code != http.StatusForbidden || hasCookie(w, sessionCookie) {
+		t.Fatalf("status %d, session cookie %v", w.Code, hasCookie(w, sessionCookie))
+	}
+	// The page names the id, so the owner can add it to the access file.
+	mustContain(t, w.Body.String(), "<code>danilo</code>")
+}
+
+func TestSessionEndsWhenAccountIsNoLongerAllowed(t *testing.T) {
+	op := newOP(t)
+	a := newOIDCAuth(t, op)
+	listed := true
+	a.allowed = func(string) bool { return listed }
+	c, p, _ := startLogin(t, a)
+	op.setToken(signRS256(t, op.key("k1"), "k1", op.claimsFor(p.Nonce)))
+	w := callback(a, url.Values{"code": {"the-code"}, "state": {p.State}}, c)
+	if _, ok := accountOf(t, a, w); !ok {
+		t.Fatal("listed account not signed in")
+	}
+
+	listed = false
+	if acc, ok := accountOf(t, a, w); ok {
+		t.Fatalf("session of %q still accepted after removal", acc)
+	}
+}

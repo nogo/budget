@@ -53,7 +53,7 @@ budget import old-budget.sqlite household.sqlite  # from a database of the old 2
 }
 ```
 
-The server rereads it when it changes.
+Only an account listed under `accounts` signs in; a stranger sees the id to add. The server rereads the file when it changes, and an account taken out is signed out at once.
 
 ## Docker
 

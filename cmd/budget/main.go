@@ -141,10 +141,16 @@ func serve(ctx context.Context, getenv func(string) string, logOut io.Writer) er
 	if err != nil {
 		return err
 	}
-	a, err := auth.New(ctx, auth.Config{
+	ac := auth.Config{
 		Issuer: c.issuer, ClientID: c.clientID, ClientSecret: c.clientSecret,
 		BaseURL: c.baseURL, Secret: c.secret, DevAccount: c.devAccount,
-	})
+	}
+	if c.issuer != "" {
+		// Every account at the provider could sign in; only the accounts in
+		// the access file may. The development login lets anyone in anyway.
+		ac.Allowed = list.Known
+	}
+	a, err := auth.New(ctx, ac)
 	if err != nil {
 		return err
 	}
@@ -158,7 +164,7 @@ func serve(ctx context.Context, getenv func(string) string, logOut io.Writer) er
 	srv.Register(mux)
 	hs := &http.Server{
 		Addr:              c.addr,
-		Handler:           server.Headers(mux),
+		Handler:           protect(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -185,6 +191,13 @@ func serve(ctx context.Context, getenv func(string) string, logOut io.Writer) er
 		err = nil
 	}
 	return errors.Join(err, srv.Close())
+}
+
+// protect wraps the routes with the security headers and refuses
+// cross-origin POST, PUT and DELETE, which the session cookie alone allows
+// for top-level form posts such as logout.
+func protect(mux http.Handler) http.Handler {
+	return server.Headers(http.NewCrossOriginProtection().Handler(mux))
 }
 
 // backup copies every ledger named in the access file, and the access file

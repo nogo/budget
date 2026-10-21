@@ -65,6 +65,16 @@ func (l *List) Ledgers(account string) []Ledger {
 	return out
 }
 
+// Known reports whether account has an entry under accounts, with or without
+// ledgers. Only a known account may sign in.
+func (l *List) Known(account string) bool {
+	l.refresh()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.accounts[account]
+	return ok
+}
+
 // Ledger returns ledger id if account may open it.
 func (l *List) Ledger(account, id string) (Ledger, bool) {
 	for _, lg := range l.Ledgers(account) {

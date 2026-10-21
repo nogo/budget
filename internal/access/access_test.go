@@ -52,6 +52,19 @@ func TestLedgersPerAccount(t *testing.T) {
 	}
 }
 
+func TestKnownIsAnyoneUnderAccounts(t *testing.T) {
+	dir := t.TempDir()
+	l, err := Open(write(t, dir, `{"ledgers": [{"id": "household", "file": "household.sqlite"}], "accounts": {"jane": ["household"], "new": []}}`, time.Unix(1000, 0)), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for account, want := range map[string]bool{"jane": true, "new": true, "stranger": false, "": false} {
+		if got := l.Known(account); got != want {
+			t.Errorf("Known(%q) = %v, want %v", account, got, want)
+		}
+	}
+}
+
 func TestRereadsOnChange(t *testing.T) {
 	dir := t.TempDir()
 	p := write(t, dir, sample, time.Unix(1000, 0))

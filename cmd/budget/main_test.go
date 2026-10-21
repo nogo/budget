@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,5 +116,27 @@ func TestHealthFailsWithoutServer(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := run(context.Background(), []string{"health"}, env(map[string]string{"BUDGET_ADDR": "127.0.0.1:1"}), &out, &errOut); code != 1 {
 		t.Fatalf("health without server: %d", code)
+	}
+}
+
+func TestProtectRefusesCrossOriginPost(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	h := protect(mux)
+
+	cross := httptest.NewRequest(http.MethodPost, "https://budget.example/auth/logout", nil)
+	cross.Header.Set("Sec-Fetch-Site", "cross-site")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, cross)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("cross-site POST: status %d, want 403", w.Code)
+	}
+
+	same := httptest.NewRequest(http.MethodPost, "https://budget.example/auth/logout", nil)
+	same.Header.Set("Sec-Fetch-Site", "same-origin")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, same)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("same-origin POST: status %d, want 204", w.Code)
 	}
 }

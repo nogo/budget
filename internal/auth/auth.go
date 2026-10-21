@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -32,11 +33,12 @@ const (
 
 // Config is what Auth needs. Exactly one of Issuer and DevAccount is set.
 type Config struct {
-	Issuer, ClientID, ClientSecret string       // OIDC; Issuer empty means development mode
-	BaseURL                        string       // public URL, e.g. https://budget.example; redirect URI = BaseURL + "/auth/callback"
-	Secret                         []byte       // >= 32 bytes, HMAC key for cookies
-	DevAccount                     string       // development login account; only when Issuer is empty
-	HTTPClient                     *http.Client // optional, for tests
+	Issuer, ClientID, ClientSecret string                    // OIDC; Issuer empty means development mode
+	BaseURL                        string                    // public URL, e.g. https://budget.example; redirect URI = BaseURL + "/auth/callback"
+	Secret                         []byte                    // >= 32 bytes, HMAC key for cookies
+	DevAccount                     string                    // development login account; only when Issuer is empty
+	Allowed                        func(account string) bool // optional: who may sign in, asked at sign-in and on every request; nil lets every account in
+	HTTPClient                     *http.Client              // optional, for tests
 }
 
 // Auth runs the login routes and reads sessions from requests.
@@ -45,6 +47,7 @@ type Auth struct {
 	secure      bool
 	redirectURI string
 	devAccount  string
+	allowed     func(account string) bool
 	oidc        *provider // nil in development mode
 	now         func() time.Time
 }
@@ -66,6 +69,7 @@ func New(ctx context.Context, c Config) (*Auth, error) {
 		secure:      base.Scheme == "https",
 		redirectURI: strings.TrimSuffix(c.BaseURL, "/") + "/auth/callback",
 		devAccount:  c.DevAccount,
+		allowed:     c.Allowed,
 		now:         time.Now,
 	}
 	if c.Issuer == "" {
@@ -110,7 +114,7 @@ func (a *Auth) Account(w http.ResponseWriter, r *http.Request) (string, bool) {
 	}
 	now := a.now()
 	left := time.Unix(s.Expiry, 0).Sub(now)
-	if left <= 0 {
+	if left <= 0 || !a.allows(s.Account) {
 		return "", false
 	}
 	if w != nil && left < renewBelow {
@@ -223,8 +227,18 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 		failPage(w, http.StatusBadGateway)
 		return
 	}
+	if !a.allows(account) {
+		slog.Warn("auth: account not in the access file", "account", account)
+		refusedPage(w, account)
+		return
+	}
 	a.setSession(w, account)
 	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+// allows reports whether account may sign in at all.
+func (a *Auth) allows(account string) bool {
+	return a.allowed == nil || a.allowed(account)
 }
 
 func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
@@ -248,6 +262,22 @@ func failPage(w http.ResponseWriter, status int) {
 <p lang="en">Sign-in did not work. <a href="/auth/login">Sign in again</a></p>
 </body></html>
 `)
+}
+
+// refusedPage tells an account the provider knows but budget does not that
+// it is not let in, with the id the owner adds to the access file.
+func refusedPage(w http.ResponseWriter, account string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusForbidden)
+	id := html.EscapeString(account)
+	fmt.Fprintf(w, `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kein Zugang / No access</title></head>
+<body>
+<p lang="de">Dieses Konto hat keinen Zugang zu Budget. Gib diese Kennung an die Person, die Budget betreibt: <code>%s</code></p>
+<p lang="en">This account has no access to Budget. Give this id to whoever runs Budget: <code>%s</code></p>
+</body></html>
+`, id, id)
 }
 
 // random returns 32 random bytes, base64url encoded.
