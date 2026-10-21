@@ -1,5 +1,5 @@
 [tools]
-go = "1.27.2"
+go = "1.27.3"
 # Measurement only (CODING_STANDARDS.md, Measure); never imported.
 "go:github.com/uudashr/gocognit/cmd/gocognit" = "1.2.1"
 "go:github.com/mibk/dupl" = "1.1.0"
