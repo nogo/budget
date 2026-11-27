@@ -73,7 +73,8 @@ async function sendAll() {
     if (entry.refused) continue;
     try {
       const saved = await api.createTransaction(entry.ledger, entry.body);
-      outcomes.set(entry.key, { transaction: saved });
+      // Only a waiting submit() takes its outcome out; any other would stay.
+      if (submitting.has(entry.key)) outcomes.set(entry.key, { transaction: saved });
       sent++;
     } catch (err) {
       if (!(err instanceof api.ApiError) || err.status === 401 || err.status >= 500) break;
