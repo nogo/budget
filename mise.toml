@@ -1,5 +1,5 @@
 [tools]
-go = "1.27.3"
+go = "1.27.4"
 # Measurement only (CODING_STANDARDS.md, Measure); never imported.
 "go:github.com/uudashr/gocognit/cmd/gocognit" = "1.2.1"
 "go:github.com/mibk/dupl" = "1.1.0"
@@ -126,10 +126,10 @@ description = "Hotspots and change coupling since MEASURE_SINCE (default 3.month
 run = """
 SINCE="${MEASURE_SINCE:-3.months}"
 echo "== hotspots: commits per file"
-git log --since="$SINCE" --name-only --format= -- '*.go' '*.js' ':!*_test.go' ':!web/auril/*' \
+git log --since="$SINCE" --name-only --format= -- '*.go' '*.js' ':!*_test.go' ':!web/auril/*' ':!web/kit/*' \
   | grep . | sort | uniq -c | sort -rn | head -10
 echo "== change coupling: commits changing both files"
-git log --since="$SINCE" --name-only --format='format:@@' -- '*.go' '*.js' ':!*_test.go' ':!web/auril/*' \
+git log --since="$SINCE" --name-only --format='format:@@' -- '*.go' '*.js' ':!*_test.go' ':!web/auril/*' ':!web/kit/*' \
   | awk '/^@@$/ {n=split(c, f, " "); for (i=1;i<=n;i++) for (j=i+1;j<=n;j++) print (f[i]<f[j] ? f[i]" "f[j] : f[j]" "f[i]); c=""; next}
          NF {c=c" "$0}
          END {n=split(c, f, " "); for (i=1;i<=n;i++) for (j=i+1;j<=n;j++) print (f[i]<f[j] ? f[i]" "f[j] : f[j]" "f[i])}' \
