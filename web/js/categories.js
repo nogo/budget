@@ -36,8 +36,8 @@ class CategoriesView extends AurilElement {
       e.preventDefault();
       this.#saveEdit();
     });
-    this.delegate('click', '[data-arm]', (_, el) => {
-      const key = el.dataset.arm;
+    this.delegate('click', '[data-confirm]', (_, el) => {
+      const key = el.dataset.confirm;
       delete this.#errors[key];
       if (this.#arm.tap(key)) this.#delete(key, Number(key.slice('cat-delete-'.length)));
     });

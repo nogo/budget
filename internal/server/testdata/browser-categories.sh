@@ -15,7 +15,7 @@ await 'the top bar opens /categories' "location.pathname === '/categories' && do
 check 'rows by creation, with the notes hint' "$names === JSON.stringify(['Bäcker', 'Lebensmittel', 'Mittag', 'Unterhaltung mit Notizen', 'Fahrtkosten mit Notizen', 'Gehalt'])" "$names"
 check 'the add row: name, has notes, save' "$(text 'label[for=cat-name]') === 'Neue Kategorie' && document.querySelector('#cat-notes').type === 'checkbox' && $(text '#cat-add label.check') === 'mit Notizen' && !!document.querySelector('#cat-save')"
 check 'the installed version shows under the list' "$(text '.app-version') === 'Budget vfixture'" "$(text '.app-version')"
-check 'each row has an edit link and a delete button' "[...document.querySelectorAll('.cat-row')].every((r) => r.querySelector('a[href^=\"/categories/\"]') && r.querySelector('button[data-arm]'))"
+check 'each row has an edit link and a delete button' "[...document.querySelectorAll('.cat-row')].every((r) => r.querySelector('a[href^=\"/categories/\"]') && r.querySelector('button[data-confirm]'))"
 check 'no merge icon' "document.querySelectorAll('.cat-row a, .cat-row button').length === 12"
 
 ab fill '#cat-name' 'Haustier' >/dev/null

@@ -14,7 +14,7 @@ A self-hosted budget app for one family: several ledgers, each a SQLite file, op
 ## Stack
 
 - Backend: **Go**, one binary, pinned in `mise.toml`. Standard library plus `github.com/mattn/go-sqlite3` (cgo). Every other dependency needs an entry in `docs/decisions.md` first.
-- Frontend: plain HTML/JS/CSS on vendored **auril.js** (`web/auril/`, read its `FRAMEWORK.md`). No npm, no bundler, no build step, no chart library.
+- Frontend: plain HTML/JS/CSS on vendored **auril.js** (`web/auril/`, read its `FRAMEWORK.md`; kit components in `web/kit/`, vendored with auril's `kit.sh`). No npm, no bundler, no build step, no chart library.
 - Run tools through mise: `mise exec -- go test ./...`, `mise run check`.
 
 ## Rules

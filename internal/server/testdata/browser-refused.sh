@@ -58,7 +58,7 @@ offline_entry Weg2 7
 curl -sf -b "$jar" -X DELETE -o /dev/null "$url/api/ledgers/household/categories/$id"
 ab set offline off >/dev/null
 await 'refused again' "$refused === 1" "document.querySelector('month-list').innerText"
-tap '.row.refused [data-arm^="discard-"]'
+tap '.row.refused [data-confirm^="discard-"]'
 check 'the first tap only arms' "$refused === 1 && document.querySelector('.row.refused .armed') !== null"
 ab click '.row.refused .armed' >/dev/null
 await 'the second tap discards it' "$refused === 0 && !$status.includes('abgelehnt')" "$status"

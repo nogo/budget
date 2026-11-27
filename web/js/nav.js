@@ -21,7 +21,7 @@ function month(params, url) {
 }
 
 export function startRouter() {
-  router = new Router({ viewTransitions: false })
+  router = new Router()
     .route('/', (_, url) => month({}, url))
     .route('/ledgers', () => show({ name: 'ledgers' }))
     .route('/templates', () => show({ name: 'templates' }))

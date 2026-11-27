@@ -11,7 +11,7 @@ internal/importer/ old app database -> clean ledger file
 internal/access/   the access file: which account may open which ledger
 internal/auth/     OpenID Connect login, session cookie, development login
 internal/server/   HTTP routes, JSON handlers, static files
-web/               index.html, style.css, js/, auril/ (vendored), sw.js, manifest.json, img/
+web/               index.html, style.css, js/, auril/ and kit/ (vendored), sw.js, manifest.json, img/
 ```
 
 ## Configuration (environment)

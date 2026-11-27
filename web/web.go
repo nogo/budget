@@ -4,5 +4,5 @@ package web
 
 import "embed"
 
-//go:embed index.html style.css sw.js manifest.json js img auril
+//go:embed index.html style.css sw.js manifest.json js img auril kit
 var FS embed.FS

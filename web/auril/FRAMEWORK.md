@@ -1,7 +1,7 @@
 # auril.js
 
 A no-build frontend kernel for personal apps to kill the bloat.
-Plain ES modules over web standards: **495 lines of kernel you own** (typed
+Plain ES modules over web standards: **under 600 lines of kernel you own** (typed
 via JSDoc), plus one vendored file (Idiomorph) for DOM morphing. No npm, no
 bundler, no transpilation — the files that ship are the files you wrote.
 
@@ -18,13 +18,15 @@ bloat it was built to escape.
    need it *today*. Until then it lives in the app that wants it.
 2. **Hard size budget: 600 lines** for the kernel (top-level `src/*.js`,
    excluding `src/vendor/`, `test/`, `examples/`, `bench/` — check:
-   `wc -l src/*.js`; currently 515).
+   `wc -l src/*.js`; the latest Versions entry records the count).
    To cross it, delete something first. No subfolders inside `src/` — that
    is how creep starts.
 3. **Near-frozen.** Bug fixes are always welcome. Features must pass the
    checklist below — the default answer is **no**.
 4. **App code stays in apps.** API layers, formatting helpers, components —
-   never generalize them "for later".
+   never generalize them "for later". A component that two apps carry today
+   moves to `kit/` (see `kit/KIT.md`): vendored per component, outside the
+   kernel and its budget.
 5. **Vendored, pinned, never published.** Apps copy the kernel via
    `vendor.sh` and upgrade deliberately. No registry, no auto-update.
 6. **This file is the contract.** Every kernel change updates FRAMEWORK.md in
@@ -135,6 +137,14 @@ customElements.define('monthly-list', MonthlyList);
   never from an async callback that may land after the element is gone. The
   aborted-signal case matters because `addEventListener` with an already-aborted
   signal is a silent no-op.
+- **Nested components render themselves.** A parent's `update()` never morphs
+  into a nested `AurilElement`: the parent's markup holds only its empty tag, and
+  morphing into it would wipe the child's content behind the child's memo. The
+  nested node is skipped whole, attributes included — so give it an `id` and
+  attributes that name *what* it shows (`<task-card id="card-7" task-id="7">`),
+  and a different item gets a different node.
+- Work after the render (focus, measuring, CSSOM styles): override `update()`
+  and call `super.update()` first. It runs even when the morph was skipped.
 
 Light DOM only — global CSS applies; no shadow root.
 
@@ -152,7 +162,8 @@ const unsub = store.subscribe((state) => ...);
 
 Notifications are **batched per microtask**: N synchronous `set()` calls →
 one notify with the final state; a subscriber that throws is caught and logged
-so it never blocks the rest of the batch. Persisted keys are hydrated on
+so it never blocks the rest of the batch, and one unsubscribed earlier in the
+batch (a child a re-render disconnected) is not called. Persisted keys are hydrated on
 construction and written **once per microtask batch** (same cadence as
 notifications); storage failures (quota, tests) degrade silently to in-memory.
 An optional `version` discards incompatible saved data (defaults win) instead
@@ -169,7 +180,7 @@ tests and hot-swapped modules do.
 
 Design constraint: the public API (`state` getter, `set`, `subscribe`,
 microtask-batched notify) is kept swappable to a future native-signals backend
-(TC39 Signals, **Stage 2** since late 2025 and moving toward Stage 3). Don't add
+(TC39 Signals, **Stage 1** per the TC39 proposals list, checked 2026-11). Don't add
 store API surface a `Signal.State`-based implementation couldn't honor — e.g. no
 synchronous notification guarantees.
 
@@ -177,8 +188,8 @@ synchronous notification guarantees.
 
 Client-side router built on the **Navigation API** and **URLPattern**
 (`:param` and `*` syntax) — both Baseline newly available 2026 (Chrome 102+,
-Firefox 147+, Safari 26.2+); no fallback. Wraps route changes in a View
-Transition when supported, unless constructed with `viewTransitions: false`.
+Firefox 147+, Safari 26.2+); no fallback. View Transitions are app code: a
+handler opts in by returning one's `updateCallbackDone`.
 
 ```js
 new Router()
@@ -202,17 +213,21 @@ GET form submissions are ordinary same-origin navigations and stay routed. An
 unmatched path with no `notFound` handler falls through to a real browser
 navigation. `start()` takes no options and throws if called twice.
 
-Intercepted route changes are wrapped in a View Transition when supported, and
-the intercept handler awaits it — `startViewTransition` runs its callback in a
-*later* frame, so a handler that returned immediately would let the Navigation
-API restore scroll and reset focus against the pre-update DOM. The initial
-resolve in `start()` runs bare: a transition there would cross-fade from a blank
-page and cost a frame before first paint.
+A handler may return a promise; the navigation finishes once it settles, so the
+browser restores scroll and resets focus against the new DOM. That is how an app
+opts into a View Transition — `startViewTransition` runs its callback in a
+*later* frame, so the handler returns `updateCallbackDone`:
 
-`new Router({ viewTransitions: false })` applies every route change directly,
-without `startViewTransition`; the option defaults to `true`. Reach for it when
-no navigation may be lost: while a View Transition runs, clicks don't reach the
-page, and `::view-transition { pointer-events: none }` does not change that.
+```js
+const show = (view) => started && document.startViewTransition
+  ? document.startViewTransition(() => store.set({ view })).updateCallbackDone
+  : store.set({ view });
+```
+
+Skip the transition for the first resolve in `start()` (it would cross-fade from
+a blank page), and leave it out where no click may be lost: while a
+document-wide transition runs, clicks don't reach the page.
+`examples/router/` shows the whole pattern.
 
 ### delegate.js — `delegate(root, type, selector, handler, opts?)`
 
@@ -220,6 +235,25 @@ Event delegation: `handler(event, matchedElement)` when the event target
 matches `selector` inside `root`. Non-bubbling events (`focus`, `blur`,
 `mouseenter`, `mouseleave`) never reach `root` in the bubble phase — pass
 `{ capture: true }` for those.
+
+### socket.js — `socket(path, handlers?)`
+
+A WebSocket to the page's host that reopens itself. A drop retries after a
+delay that doubles from 0.5 s to 10 s; a tab becoming visible or the network
+returning reconnects at once. `ws:` or `wss:` follows the page.
+
+```js
+const live = socket(`/ws?token=${token}`, {
+  onOpen: () => live.send(JSON.stringify({ t: 'hello', since })), // every connect: resend state
+  onMessage: (data) => receive(JSON.parse(data)),                // passed through as delivered
+  onClose: () => store.set({ status: 'reconnecting' }),          // each drop, not close()
+});
+live.send(text);                       // false while not open; nothing queues
+live.close();                          // stops for good, releases its listeners
+```
+
+The wire format stays app code, as do outboxes and resends. To give up (the
+server refused a token), call `close()` inside `onClose`.
 
 ### dev.js — `dev`
 
@@ -303,13 +337,13 @@ Verify headlessly (dev-time only; typescript is fetched on demand, never a
 project dependency): `bunx tsc -p jsconfig.json`. Apps that vendor the kernel
 add their own ~10-line `jsconfig.json` to get the same checking.
 
-Headless DOM tests (`element.js`, `delegate.js`) use happy-dom via a dev-only
+Headless DOM tests use happy-dom via a dev-only
 `devDependency` and a `test/setup.js` preload (`bunfig.toml`). Like `typescript`,
 it is a dev tool only — never a runtime dependency, never vendored (`vendor.sh`
-copies `src/`, this file, and `LICENSE`). `router.js` and `morph.js` stay
-untested headless: happy-dom has no Navigation API or URLPattern. That is a
-limit of *headless* testing, not of testing — `bench/run.js` already drives a
-real browser and is where those tests belong.
+copies `src/`, this file, and `LICENSE`). Where happy-dom lacks a platform API,
+the test puts a fake on `globalThis` first: `navigation` for the router,
+`WebSocket` for the socket (Bun itself ships `URLPattern`). `morph.js` is tested
+through `AurilElement.update()`; `bench/run.js` drives a real browser.
 
 `src/vendor/idiomorph.d.ts` is a hand-written declaration file, not generated.
 Idiomorph writes its JSDoc in Closure style (`function(X): Y`), which TypeScript
@@ -386,12 +420,12 @@ kernel piece and the local-state convention in ~180 lines.
 
 ## Versions
 
-- **Idiomorph (vendored)**: v0.7.4 (`src/idiomorph.js` at tag v0.7.4,
+- **Idiomorph (vendored)**: v0.7.4 (`src/vendor/idiomorph.js` at tag v0.7.4,
   2025-09-29, Zero-Clause BSD). Only local change: trailing
   `export {Idiomorph};`. Upgrade by replacing the file from the tag and
   re-appending the export, then re-checking `src/vendor/idiomorph.d.ts` (see
   DX below) against the file's own typedefs. v0.7.x uses `Element.moveBefore()` where available
-  (Chrome 133+), falling back to `insertBefore` — so list reorders preserve
+  (Chrome 133+ and Firefox; not Safari as of 2026-11), falling back to `insertBefore` — so list reorders preserve
   iframe content, running animations, and focus, and do not fire
   disconnect/reconnect on nested custom elements.
 - **Kernel, 2026-08**: `Router` handlers take `(params, url)` and the intercept
@@ -420,5 +454,19 @@ kernel piece and the local-state convention in ~180 lines.
   re-ran the route, so a page never picked up the code a new service worker
   had just activated. First router tests (`test/router.test.js`).
   Kernel: 518/600 lines.
+- **Kernel, 2026-11 (fix)**: `AurilElement.update()` no longer morphs into a
+  nested `AurilElement`. The parent's markup holds only its empty tag, so the
+  morph wiped the child's content and the child's memo kept it empty. sidenote
+  and german replaced `update()` to avoid it — drop those overrides.
+  Kernel: 520/600 lines.
+- **Kernel, 2026-11 (fix)**: `Store` no longer calls a subscriber unsubscribed
+  earlier in the same batch: a child disconnected by a parent's re-render
+  rendered against state that had lost its data. Kernel: 523/600 lines.
+- **Kernel, 2026-11**: `Router` lost `viewTransitions` and its built-in View
+  Transition. Three of five routing apps turned it off, and the other two had no
+  transition CSS. A handler now returns a promise to hold the navigation; drop
+  `{ viewTransitions: false }` when re-vendoring. Kernel: 496/600 lines.
+- **Kernel, 2026-11**: new `socket()`. Five apps hand-rolled a reconnecting
+  WebSocket, one with `ws://` hardcoded. Kernel: 551/600 lines.
 
-> Vendored from auril.js d3e2201 on 2026-10-12.
+> Vendored from auril.js 26fbd76 on 2026-11-27.

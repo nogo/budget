@@ -63,7 +63,7 @@ class MonthList extends AurilElement {
       go(withQuery(`/${ym}`, 'q', q));
       store.set({ retry: el.dataset.retry });
     });
-    this.delegate('click', '[data-arm^="discard-"]', (_, el) => { if (this.#arm.tap(el.id)) discard(el.id.slice('discard-'.length)); });
+    this.delegate('click', '[data-confirm^="discard-"]', (_, el) => { if (this.#arm.tap(el.id)) discard(el.id.slice('discard-'.length)); });
     this.delegate('input', '#q', (_, el) => { this.#q = el.value; });
     this.delegate('submit', '#search', (e) => {
       e.preventDefault();
